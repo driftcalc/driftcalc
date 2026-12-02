@@ -367,18 +367,26 @@ function renderHistory() {
 
   var H = ST.yrs * 12;
   var n = Math.min(us.length, bd.length, cpi.length, months.length);
-  if (H >= n) {
+
+  /* Only the months where stocks and bonds both have data. Bonds start in May
+     1953 and the newest month is often not posted for stocks yet. A missing
+     month used to go into the sum as a flat 0%, because 1 + null is 1, so every
+     window before 1953 held its 20% in bonds at exactly nothing and the page
+     claimed to start in 1926. */
+  var span = longestRun(n, function (i) { return us[i] !== null && bd[i] !== null; });
+  if (!span || H > span[1] - span[0]) {
     lead.textContent = 'That stretch is longer than the data goes back.';
     stats.textContent = ''; note.textContent = '';
     return;
   }
+  var first = span[0], end = span[1];
 
   /* real monthly return of the mix, computed once and reused for every window */
   var real = new Array(n);
-  for (var i = 0; i < n; i++) real[i] = (1 + (0.8 * us[i] + 0.2 * bd[i])) / (1 + cpi[i]) - 1;
+  for (var i = first; i < end; i++) real[i] = (1 + (0.8 * us[i] + 0.2 * bd[i])) / (1 + cpiAt(cpi, i)) - 1;
 
   var ends = [], starts = [];
-  for (var s = 0; s + H <= n; s++) {
+  for (var s = first; s + H <= end; s++) {
     var bal = ST.have;
     for (var k = 0; k < H; k++) bal = bal * (1 + real[s + k]) + ST.mo;
     ends.push(bal); starts.push(months[s]);
@@ -390,7 +398,7 @@ function renderHistory() {
   var put = ST.have + ST.mo * H;
 
   lead.textContent = 'The same ' + ST.yrs + '-year plan run through every starting month from ' +
-    ym(months[0]) + ' to ' + ym(months[n - H]) + ', in an 80/20 mix of US stocks and bonds, with every ' +
+    ym(months[first]) + ' to ' + ym(months[end - H]) + ', in an 80/20 mix of US stocks and bonds, with every ' +
     'window put in today’s money. You paid in ' + money(put) + ' in all of them.';
 
   stats.textContent = '';
@@ -418,6 +426,27 @@ function addStat(parent, value, cls, text) {
   d.appendChild(v); d.appendChild(t); parent.appendChild(d);
 }
 
+/* The longest unbroken run of months where ok(i) holds, as [first, end). */
+function longestRun(n, ok) {
+  var bestLo = 0, bestLen = 0, lo = -1;
+  for (var i = 0; i <= n; i++) {
+    if (i < n && ok(i)) { if (lo < 0) lo = i; }
+    else if (lo >= 0) { if (i - lo > bestLen) { bestLen = i - lo; bestLo = lo; } lo = -1; }
+  }
+  return bestLen ? [bestLo, bestLo + bestLen] : null;
+}
+
+/* BLS never published October 2025 CPI, so October and November 2025 have no
+   one-month inflation figure. Waiting for one froze every page at September
+   2025. A missing month counts as the average month of the twelve published
+   before it, which moves a 30-year result by a few dollars at most. */
+function cpiAt(cpi, i) {
+  if (cpi[i] !== null && cpi[i] !== undefined) return cpi[i];
+  var f = 1, k = 0;
+  for (var j = i - 1; j >= 0 && k < 12; j--) if (cpi[j] !== null && cpi[j] !== undefined) { f *= 1 + cpi[j]; k++; }
+  return k ? Math.pow(f, 1 / k) - 1 : 0;
+}
+
 /* the long-run real return of the same mix, offered rather than assumed */
 var HIST_SPAN = null;
 function realCagr(j, wStock) {
@@ -425,14 +454,16 @@ function realCagr(j, wStock) {
   if (!us || !bd || !cpi || !mo) return null;
   var n = Math.min(us.length, bd.length, cpi.length, mo.length);
 
-  /* The three series do not cover the same months. Bonds only start in 1953,
-     the newest months are not published yet, and there is a hole where a source
-     revised. A null left in the loop reads as a flat month, because 1 + null is
-     1 in JavaScript, so this takes the longest run where all three are real and
-     records which run that was. */
+  /* The longest run where stocks and bonds are both real. Bonds only start in
+     1953 and the newest months are not published yet. A null left in the loop
+     reads as a flat month, because 1 + null is 1, so it has to be a clean run.
+     Inflation is not part of the run test: BLS skipped October 2025, and
+     requiring CPI froze this line at September 2025 for good. Missing CPI
+     months are left out and inflation is annualised over the ones published,
+     the same as the backtest page does. */
   var bestLo = 0, bestLen = 0, lo = -1, i;
   for (i = 0; i <= n; i++) {
-    if (i < n && us[i] !== null && bd[i] !== null && cpi[i] !== null) {
+    if (i < n && us[i] !== null && bd[i] !== null) {
       if (lo < 0) lo = i;
     } else if (lo >= 0) {
       if (i - lo > bestLen) { bestLen = i - lo; bestLo = lo; }
@@ -441,13 +472,14 @@ function realCagr(j, wStock) {
   }
   if (bestLen < 120) return null;
 
-  var nom = 1, inf = 1;
+  var nom = 1, inf = 1, im = 0;
   for (i = bestLo; i < bestLo + bestLen; i++) {
     nom *= 1 + (wStock * us[i] + (1 - wStock) * bd[i]);
-    inf *= 1 + cpi[i];
+    if (cpi[i] !== null && cpi[i] !== undefined) { inf *= 1 + cpi[i]; im++; }
   }
+  if (!im) return null;
   HIST_SPAN = { from: String(mo[bestLo]), to: String(mo[bestLo + bestLen - 1]) };
-  return (Math.pow(nom / inf, 12 / bestLen) - 1) * 100;
+  return ((Math.pow(nom, 12 / bestLen) / Math.pow(inf, 12 / im)) - 1) * 100;
 }
 
 fetch('returns.json').then(function (r) {

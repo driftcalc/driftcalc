@@ -120,10 +120,16 @@ function run(w, lo, hi) {
   return { cagr: Math.pow(v, 12 / n) - 1, dd, n, final: v, path };
 }
 
+/* BLS never published October 2025 CPI, so October and November 2025 carry no
+   one-month figure. Requiring CPI in the run froze every comparison at
+   September 2025 for good, because the run before the gap is 72 years long and
+   the one after it can never catch up. So CPI is left out of the run test, and
+   inflation is annualised over the months that were published, the same as the
+   backtest page does. */
 function inflation(lo, hi) {
-  let f = 1;
-  for (let i = lo; i < hi; i++) f *= 1 + S.CPI[i];
-  return Math.pow(f, 12 / (hi - lo)) - 1;
+  let f = 1, k = 0;
+  for (let i = lo; i < hi; i++) if (S.CPI[i] !== null && S.CPI[i] !== undefined) { f *= 1 + S.CPI[i]; k++; }
+  return k ? Math.pow(f, 12 / k) - 1 : 0;
 }
 
 const realOf = (nom, inf) => (1 + nom) / (1 + inf) - 1;
@@ -176,7 +182,7 @@ function chart(aPath, bPath, lo, hi, aColour, bColour) {
 /* ---------- one comparison ---------- */
 function compute(pair) {
   const A = MIX[pair.a], B = MIX[pair.b];
-  const keys = [...new Set([...Object.keys(A.w), ...Object.keys(B.w), 'CPI'])];
+  const keys = [...new Set([...Object.keys(A.w), ...Object.keys(B.w)])];
   const r = longestRun(keys);
   if (!r) return null;
   const [lo, hi] = r;
