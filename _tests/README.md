@@ -23,6 +23,7 @@ They need Playwright. Claude's cloud sessions already have it. There is no
 | `import.test.js` | A crafted backup cannot run script or break out of an attribute. Safe ids, and the links between accounts, holdings, and categories, still round-trip. |
 | `controls.test.js` | Dead controls: every slider, dropdown, number box and toggle is moved, and must change something on the page. |
 | `structure.test.js` | Duplicate ids, unlabelled inputs, nameless buttons, skipped headings, missing alt text. Includes the quiz and tour. |
+| `history.test.js` | Pages that replay market history use only months with data and do not freeze at the October 2025 CPI gap. Also checks `returns.json` itself. |
 | `index.test.js` | Home page bugs the sweeps can only half see: stale room card and contribution hints, the split-fund picker. |
 | `quiz.test.js` | Every path through the setup quiz, plus closing early, starting over, `?setup=1`, and no market data. |
 | `tour.test.js` | Every tour stop at three screen sizes, keyboard, folding sections back, empty page. |

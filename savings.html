@@ -344,14 +344,16 @@ function realCagr(j, wStock) {
   if (!us || !bd || !cpi || !mo) return null;
   var n = Math.min(us.length, bd.length, cpi.length, mo.length);
 
-  /* The three series do not cover the same months. Bonds only start in 1953,
-     the newest months are not published yet, and there is a hole where a source
-     revised. A null left in the loop reads as a flat month, because 1 + null is
-     1 in JavaScript, so this takes the longest run where all three are real and
-     records which run that was. */
+  /* The longest run where stocks and bonds are both real. Bonds only start in
+     1953 and the newest months are not published yet. A null left in the loop
+     reads as a flat month, because 1 + null is 1, so it has to be a clean run.
+     Inflation is not part of the run test: BLS skipped October 2025, and
+     requiring CPI froze this line at September 2025 for good. Missing CPI
+     months are left out and inflation is annualised over the ones published,
+     the same as the backtest page does. */
   var bestLo = 0, bestLen = 0, lo = -1, i;
   for (i = 0; i <= n; i++) {
-    if (i < n && us[i] !== null && bd[i] !== null && cpi[i] !== null) {
+    if (i < n && us[i] !== null && bd[i] !== null) {
       if (lo < 0) lo = i;
     } else if (lo >= 0) {
       if (i - lo > bestLen) { bestLen = i - lo; bestLo = lo; }
@@ -360,13 +362,14 @@ function realCagr(j, wStock) {
   }
   if (bestLen < 120) return null;
 
-  var nom = 1, inf = 1;
+  var nom = 1, inf = 1, im = 0;
   for (i = bestLo; i < bestLo + bestLen; i++) {
     nom *= 1 + (wStock * us[i] + (1 - wStock) * bd[i]);
-    inf *= 1 + cpi[i];
+    if (cpi[i] !== null && cpi[i] !== undefined) { inf *= 1 + cpi[i]; im++; }
   }
+  if (!im) return null;
   HIST_SPAN = { from: String(mo[bestLo]), to: String(mo[bestLo + bestLen - 1]) };
-  return (Math.pow(nom / inf, 12 / bestLen) - 1) * 100;
+  return ((Math.pow(nom, 12 / bestLen) / Math.pow(inf, 12 / im)) - 1) * 100;
 }
 
 fetch('returns.json').then(function (r) {
